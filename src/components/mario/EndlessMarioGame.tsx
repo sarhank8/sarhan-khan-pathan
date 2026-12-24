@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Pause, Play, RotateCcw, Trophy, User } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  RotateCcw,
+  Trophy,
+  User,
+} from 'lucide-react';
 import { playCoinSound, playFlagpoleSound, playJumpSound, playPipeSound } from '../../lib/retroAudio';
 import {
   LAST_PLAYER_KEY,
@@ -48,14 +59,34 @@ interface HillBg {
   h: number;
 }
 
-const CANVAS_W = 860;
-const CANVAS_H = 310;
-const GROUND_Y = 258;
-const PLAYER_X = 112;
+interface CanvasDims {
+  w: number;
+  h: number;
+  groundY: number;
+  playerX: number;
+  isPortrait: boolean;
+}
+
+const DESKTOP_DIMS: CanvasDims = {
+  w: 860,
+  h: 310,
+  groundY: 258,
+  playerX: 112,
+  isPortrait: false,
+};
+
+const PORTRAIT_DIMS: CanvasDims = {
+  w: 460,
+  h: 340,
+  groundY: 280,
+  playerX: 68,
+  isPortrait: true,
+};
+
 const PLAYER_W = 30;
 const PLAYER_H = 40;
 const GRAVITY = 2150;
-const JUMP_VELOCITY = -735;
+const JUMP_VELOCITY = -740;
 
 function drawPixelHero(
   ctx: CanvasRenderingContext2D,
@@ -79,7 +110,12 @@ function drawPixelHero(
   const py = h / 16;
   const rect = (cx: number, cy: number, cw: number, ch: number, color: string) => {
     ctx.fillStyle = color;
-    ctx.fillRect(Math.round(x + cx * px), Math.round(y + cy * py), Math.ceil(cw * px), Math.ceil(ch * py));
+    ctx.fillRect(
+      Math.round(x + cx * px),
+      Math.round(y + cy * py),
+      Math.ceil(cw * px),
+      Math.ceil(ch * py)
+    );
   };
 
   // Cap
@@ -147,7 +183,6 @@ function drawPixelHero(
 function drawPipeObstacle(ctx: CanvasRenderingContext2D, obs: Obstacle) {
   const { x, y, w, h } = obs;
   const lipH = 16;
-  // Pipe body
   ctx.fillStyle = '#0F172A';
   ctx.fillRect(x + 3, y + lipH - 2, w - 6, h - lipH + 2);
   ctx.fillStyle = '#43B047';
@@ -157,7 +192,6 @@ function drawPipeObstacle(ctx: CanvasRenderingContext2D, obs: Obstacle) {
   ctx.fillStyle = '#166534';
   ctx.fillRect(x + w - 12, y + lipH - 2, 7, h - lipH + 2);
 
-  // Pipe lip
   ctx.fillStyle = '#0F172A';
   ctx.fillRect(x, y, w, lipH);
   ctx.fillStyle = '#43B047';
@@ -178,7 +212,6 @@ function drawGoombaObstacle(ctx: CanvasRenderingContext2D, obs: Obstacle, animTi
     return;
   }
 
-  // Cap dome
   ctx.fillStyle = '#0F172A';
   ctx.beginPath();
   ctx.roundRect(x, y, w, h * 0.62, [14, 14, 5, 5]);
@@ -188,7 +221,6 @@ function drawGoombaObstacle(ctx: CanvasRenderingContext2D, obs: Obstacle, animTi
   ctx.roundRect(x + 2, y + 2, w - 4, h * 0.54, [12, 12, 4, 4]);
   ctx.fill();
 
-  // Angry eyebrows + eyes
   ctx.fillStyle = '#FEF3C7';
   ctx.fillRect(x + 7, y + 9, 6, 7);
   ctx.fillRect(x + w - 13, y + 9, 6, 7);
@@ -198,7 +230,6 @@ function drawGoombaObstacle(ctx: CanvasRenderingContext2D, obs: Obstacle, animTi
   ctx.fillRect(x + 6, y + 7, 7, 2);
   ctx.fillRect(x + w - 13, y + 7, 7, 2);
 
-  // Stem & waddling feet
   ctx.fillStyle = '#FDE68A';
   ctx.fillRect(x + 8, y + h * 0.6, w - 16, h * 0.24);
   const footShift = Math.floor(animTime * 8) % 2 === 0 ? 0 : 2;
@@ -221,6 +252,17 @@ export default function EndlessMarioGame({
   onOpenLeaderboard,
 }: EndlessMarioGameProps) {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isShortLandscape, setIsShortLandscape] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerHeight < 520 && window.innerWidth > window.innerHeight : false
+  );
+  const [dims, setDims] = useState<CanvasDims>(() =>
+    typeof window !== 'undefined' &&
+    window.innerWidth < 560 &&
+    !(window.innerHeight < 520 && window.innerWidth > window.innerHeight)
+      ? PORTRAIT_DIMS
+      : DESKTOP_DIMS
+  );
   const [playerName, setPlayerName] = useState<string>(() => {
     try {
       return localStorage.getItem(LAST_PLAYER_KEY) || '';
@@ -236,17 +278,20 @@ export default function EndlessMarioGame({
   const [isNewBest, setIsNewBest] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => loadLeaderboard());
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<GameState>('TITLE_MENU');
   const soundRef = useRef(soundEnabled);
   const nameRef = useRef(playerName);
+  const dimsRef = useRef<CanvasDims>(dims);
 
   soundRef.current = soundEnabled;
   nameRef.current = playerName;
   stateRef.current = gameState;
+  dimsRef.current = dims;
 
   const gameDataRef = useRef({
-    y: GROUND_Y - PLAYER_H,
+    y: dims.groundY - PLAYER_H,
     vy: 0,
     grounded: true,
     ducking: false,
@@ -261,18 +306,66 @@ export default function EndlessMarioGame({
     coinItems: [] as CoinItem[],
     popTexts: [] as PopText[],
     clouds: [
-      { x: 120, y: 42, scale: 1.1 },
-      { x: 420, y: 74, scale: 0.9 },
-      { x: 700, y: 36, scale: 1.25 },
+      { x: 90, y: 40, scale: 1.0 },
+      { x: 320, y: 74, scale: 0.85 },
+      { x: 640, y: 36, scale: 1.15 },
     ] as CloudBg[],
     hills: [
-      { x: 60, w: 220, h: 78 },
-      { x: 380, w: 170, h: 52 },
-      { x: 690, w: 250, h: 86 },
+      { x: 30, w: 190, h: 72 },
+      { x: 300, w: 150, h: 52 },
+      { x: 620, w: 230, h: 82 },
     ] as HillBg[],
   });
 
   const bestScore = leaderboard.length > 0 ? leaderboard[0].score : 0;
+
+  // Adapt canvas logical dimensions cleanly to portrait vs landscape containers
+  useEffect(() => {
+    const updateDims = () => {
+      const containerW = containerRef.current?.clientWidth || window.innerWidth;
+      const shortLandscape = window.innerHeight < 520 && window.innerWidth > window.innerHeight;
+      setIsShortLandscape(shortLandscape);
+      const next = !shortLandscape && containerW < 560 ? PORTRAIT_DIMS : DESKTOP_DIMS;
+
+      setDims((prev) => {
+        if (prev.w === next.w && prev.h === next.h) return prev;
+        // Keep player grounded cleanly when rotating mid-session
+        const g = gameDataRef.current;
+        if (g.grounded) {
+          g.y = next.groundY - PLAYER_H;
+        } else {
+          g.y = Math.min(g.y, next.groundY - PLAYER_H);
+        }
+        return next;
+      });
+    };
+
+    updateDims();
+    const ro = new ResizeObserver(updateDims);
+    if (containerRef.current) ro.observe(containerRef.current);
+    window.addEventListener('orientationchange', updateDims);
+    window.addEventListener('resize', updateDims);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('orientationchange', updateDims);
+      window.removeEventListener('resize', updateDims);
+    };
+  }, [isFullscreen]);
+
+  // Lock body scroll in fullscreen play mode
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [isFullscreen]);
 
   useEffect(() => {
     onActivePlayChange?.(gameState === 'PLAYING');
@@ -280,14 +373,15 @@ export default function EndlessMarioGame({
   }, [gameState, onActivePlayChange]);
 
   const resetRound = useCallback(() => {
+    const d = dimsRef.current;
     gameDataRef.current = {
-      y: GROUND_Y - PLAYER_H,
+      y: d.groundY - PLAYER_H,
       vy: 0,
       grounded: true,
       ducking: false,
       score: 0,
       coins: 0,
-      speed: 330,
+      speed: d.isPortrait ? 280 : 330,
       elapsed: 0,
       groundOffset: 0,
       spawnTimer: 1.0,
@@ -296,14 +390,14 @@ export default function EndlessMarioGame({
       coinItems: [],
       popTexts: [],
       clouds: [
-        { x: 120, y: 42, scale: 1.1 },
-        { x: 420, y: 74, scale: 0.9 },
-        { x: 700, y: 36, scale: 1.25 },
+        { x: 90, y: 40, scale: 1.0 },
+        { x: 320, y: 74, scale: 0.85 },
+        { x: 640, y: 36, scale: 1.15 },
       ],
       hills: [
-        { x: 60, w: 220, h: 78 },
-        { x: 380, w: 170, h: 52 },
-        { x: 690, w: 250, h: 86 },
+        { x: 30, w: 190, h: 72 },
+        { x: 300, w: 150, h: 52 },
+        { x: 620, w: 230, h: 82 },
       ],
     };
     setDisplayScore(0);
@@ -322,38 +416,54 @@ export default function EndlessMarioGame({
     }
   }, []);
 
-  const finalizeGameOver = useCallback((finalScore: number, finalCoins: number) => {
-    const cleanName = (nameRef.current || 'Player').trim().slice(0, 18) || 'Player';
-    const overallBestBefore = loadLeaderboard()[0]?.score ?? 0;
-    const result = upsertPlayerScore(cleanName, finalScore, finalCoins);
-
-    setLeaderboard(result.entries);
-    onLeaderboardChange?.(result.entries);
-    setDisplayScore(finalScore);
-    setDisplayCoins(finalCoins);
-
-    if (result.status === 'new_best') {
-      setOutcomeNote(`New personal best for ${cleanName}! Beat previous ${result.previousBest}.`);
-    } else if (result.status === 'kept_best') {
-      setOutcomeNote(`Kept ${cleanName}'s higher score of ${result.activeBest} on the leaderboard.`);
-    } else {
-      setOutcomeNote(`${cleanName}'s score is now saved to the leaderboard.`);
+  const startDuck = useCallback(() => {
+    if (stateRef.current !== 'PLAYING') return;
+    const g = gameDataRef.current;
+    g.ducking = true;
+    if (!g.grounded) {
+      g.vy = Math.max(g.vy, 640);
     }
+  }, []);
 
-    const beatAll = finalScore > overallBestBefore && finalScore > 0;
-    setIsNewBest(beatAll || result.status === 'new_best');
-    setGameState('GAME_OVER');
-    if (beatAll) {
-      playFlagpoleSound(soundRef.current);
-    } else {
-      playPipeSound(soundRef.current);
-    }
-  }, [onLeaderboardChange]);
+  const endDuck = useCallback(() => {
+    gameDataRef.current.ducking = false;
+  }, []);
+
+  const finalizeGameOver = useCallback(
+    (finalScore: number, finalCoins: number) => {
+      const cleanName = (nameRef.current || 'Player').trim().slice(0, 18) || 'Player';
+      const overallBestBefore = loadLeaderboard()[0]?.score ?? 0;
+      const result = upsertPlayerScore(cleanName, finalScore, finalCoins);
+
+      setLeaderboard(result.entries);
+      onLeaderboardChange?.(result.entries);
+      setDisplayScore(finalScore);
+      setDisplayCoins(finalCoins);
+
+      if (result.status === 'new_best') {
+        setOutcomeNote(`New personal best for ${cleanName}! Beat previous ${result.previousBest}.`);
+      } else if (result.status === 'kept_best') {
+        setOutcomeNote(`Kept ${cleanName}'s higher score of ${result.activeBest}.`);
+      } else {
+        setOutcomeNote(`${cleanName}'s score is saved to the leaderboard.`);
+      }
+
+      const beatAll = finalScore > overallBestBefore && finalScore > 0;
+      setIsNewBest(beatAll || result.status === 'new_best');
+      setGameState('GAME_OVER');
+      if (beatAll) {
+        playFlagpoleSound(soundRef.current);
+      } else {
+        playPipeSound(soundRef.current);
+      }
+    },
+    [onLeaderboardChange]
+  );
 
   const handleStartGame = () => {
     const trimmed = playerName.trim();
     if (!trimmed) {
-      setNameError('Enter your name to start playing and track your score.');
+      setNameError('Enter your name to start playing and save your score.');
       return;
     }
     setNameError(null);
@@ -373,7 +483,7 @@ export default function EndlessMarioGame({
     playJumpSound(soundEnabled);
   };
 
-  // Keyboard controls while game is active
+  // Keyboard controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -385,10 +495,7 @@ export default function EndlessMarioGame({
           triggerJump();
         } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
           e.preventDefault();
-          gameDataRef.current.ducking = true;
-          if (!gameDataRef.current.grounded) {
-            gameDataRef.current.vy = Math.max(gameDataRef.current.vy, 620);
-          }
+          startDuck();
         } else if (e.code === 'KeyP') {
           e.preventDefault();
           setGameState('PAUSED');
@@ -404,7 +511,7 @@ export default function EndlessMarioGame({
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        gameDataRef.current.ducking = false;
+        endDuck();
       }
     };
 
@@ -414,9 +521,9 @@ export default function EndlessMarioGame({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [triggerJump]);
+  }, [triggerJump, startDuck, endDuck]);
 
-  // Core 60fps requestAnimationFrame loop
+  // 60fps requestAnimationFrame loop adapting seamlessly to portrait & landscape dims
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -431,75 +538,75 @@ export default function EndlessMarioGame({
       const dt = Math.min(0.05, (nowTime - lastTime) / 1000);
       lastTime = nowTime;
 
+      const d = dimsRef.current;
       const g = gameDataRef.current;
 
       if (stateRef.current === 'PLAYING') {
+        const baseSpeed = d.isPortrait ? 280 : 330;
+        const maxSpeed = d.isPortrait ? 580 : 720;
         g.elapsed += dt;
-        // Progressive Dino-style speed ramp
-        g.speed = Math.min(720, 330 + g.elapsed * 14);
+        g.speed = Math.min(maxSpeed, baseSpeed + g.elapsed * 13);
         g.groundOffset = (g.groundOffset + g.speed * dt) % 32;
         g.score += dt * (g.speed / 28);
 
-        // Gravity & ground collision
         g.vy += GRAVITY * dt;
         g.y += g.vy * dt;
-        if (g.y >= GROUND_Y - PLAYER_H) {
-          g.y = GROUND_Y - PLAYER_H;
+        if (g.y >= d.groundY - PLAYER_H) {
+          g.y = d.groundY - PLAYER_H;
           g.vy = 0;
           g.grounded = true;
         }
 
-        // Scroll parallax backgrounds
         g.clouds.forEach((c) => {
           c.x -= g.speed * 0.14 * dt;
           if (c.x < -120) {
-            c.x = CANVAS_W + 60 + Math.random() * 140;
-            c.y = 28 + Math.random() * 72;
+            c.x = d.w + 40 + Math.random() * 110;
+            c.y = 26 + Math.random() * 72;
           }
         });
         g.hills.forEach((h) => {
           h.x -= g.speed * 0.25 * dt;
           if (h.x + h.w < -40) {
-            h.x = CANVAS_W + 40 + Math.random() * 120;
-            h.w = 150 + Math.random() * 120;
+            h.x = d.w + 30 + Math.random() * 100;
+            h.w = 140 + Math.random() * 110;
             h.h = 46 + Math.random() * 44;
           }
         });
 
-        // Spawn Pipes & Goombas
         g.spawnTimer -= dt;
         if (g.spawnTimer <= 0) {
           const isGoomba = g.elapsed > 3 && Math.random() < 0.44;
           if (isGoomba) {
             g.obstacles.push({
               kind: 'goomba',
-              x: CANVAS_W + 20,
-              y: GROUND_Y - 32,
+              x: d.w + 16,
+              y: d.groundY - 32,
               w: 32,
               h: 32,
             });
           } else {
-            const pipeH = 42 + Math.floor(Math.random() * 3) * 18;
+            const pipeH = 40 + Math.floor(Math.random() * 3) * 16;
             g.obstacles.push({
               kind: 'pipe',
-              x: CANVAS_W + 20,
-              y: GROUND_Y - pipeH,
-              w: 44,
+              x: d.w + 16,
+              y: d.groundY - pipeH,
+              w: 42,
               h: pipeH,
             });
           }
-          const minGap = Math.max(0.72, 1.38 - g.elapsed * 0.016);
-          g.spawnTimer = minGap + Math.random() * 0.72;
+          const minGap = d.isPortrait
+            ? Math.max(0.88, 1.48 - g.elapsed * 0.015)
+            : Math.max(0.72, 1.38 - g.elapsed * 0.016);
+          g.spawnTimer = minGap + Math.random() * 0.68;
         }
 
-        // Spawn spinning coins
         g.coinTimer -= dt;
         if (g.coinTimer <= 0) {
-          const baseY = Math.random() < 0.5 ? GROUND_Y - 96 : GROUND_Y - 134;
+          const baseY = Math.random() < 0.5 ? d.groundY - 94 : d.groundY - 132;
           const count = 1 + Math.floor(Math.random() * 3);
           for (let i = 0; i < count; i += 1) {
             g.coinItems.push({
-              x: CANVAS_W + 24 + i * 32,
+              x: d.w + 20 + i * 30,
               y: baseY,
               r: 10,
               collected: false,
@@ -508,31 +615,35 @@ export default function EndlessMarioGame({
           g.coinTimer = 1.9 + Math.random() * 1.4;
         }
 
-        // Update coins & pickup collision
         g.coinItems.forEach((coin) => {
           coin.x -= g.speed * dt;
           if (!coin.collected) {
-            const dx = coin.x - (PLAYER_X + PLAYER_W / 2);
+            const dx = coin.x - (d.playerX + PLAYER_W / 2);
             const dy = coin.y - (g.y + PLAYER_H / 2);
             if (Math.hypot(dx, dy) < 26) {
               coin.collected = true;
               g.coins += 1;
               g.score += 50;
-              g.popTexts.push({ x: coin.x, y: coin.y - 10, text: '+50', color: '#FBD000', life: 0.65 });
+              g.popTexts.push({
+                x: coin.x,
+                y: coin.y - 10,
+                text: '+50',
+                color: '#FBD000',
+                life: 0.65,
+              });
               playCoinSound(soundRef.current);
             }
           }
         });
         g.coinItems = g.coinItems.filter((c) => c.x > -30 && !c.collected);
 
-        // Update obstacles & collision checks (generous inner hitbox for fair feel)
-        const pLeft = PLAYER_X + 5;
-        const pRight = PLAYER_X + PLAYER_W - 5;
+        const pLeft = d.playerX + 5;
+        const pRight = d.playerX + PLAYER_W - 5;
         const pTop = g.y + (g.ducking && g.grounded ? 12 : 4);
         const pBottom = g.y + PLAYER_H - 2;
 
         for (const obs of g.obstacles) {
-          const moveSpeed = obs.kind === 'goomba' && !obs.stomped ? g.speed * 1.12 : g.speed;
+          const moveSpeed = obs.kind === 'goomba' && !obs.stomped ? g.speed * 1.1 : g.speed;
           obs.x -= moveSpeed * dt;
           if (obs.stomped) {
             obs.stompedTimer = (obs.stompedTimer || 0) + dt;
@@ -545,13 +656,18 @@ export default function EndlessMarioGame({
           const oBottom = obs.y + obs.h;
 
           if (pRight > oLeft && pLeft < oRight && pBottom > oTop && pTop < oBottom) {
-            // Allow stomping Goomba from above for bonus bounce!
             if (obs.kind === 'goomba' && g.vy > 0 && pBottom - obs.y < 18) {
               obs.stomped = true;
               obs.stompedTimer = 0;
               g.vy = -510;
               g.score += 100;
-              g.popTexts.push({ x: obs.x, y: obs.y - 8, text: '+100', color: '#86EFAC', life: 0.7 });
+              g.popTexts.push({
+                x: obs.x,
+                y: obs.y - 8,
+                text: '+100',
+                color: '#86EFAC',
+                life: 0.7,
+              });
               playCoinSound(soundRef.current);
             } else {
               finalizeGameOver(Math.floor(g.score), g.coins);
@@ -574,19 +690,17 @@ export default function EndlessMarioGame({
           hudTick = 0;
           setDisplayScore(Math.floor(g.score));
           setDisplayCoins(g.coins);
-          setDisplaySpeed(Math.round((g.speed / 330) * 10) / 10);
+          setDisplaySpeed(Math.round((g.speed / baseSpeed) * 10) / 10);
         }
       }
 
       // --- Render Frame ---
-      // Sky gradient
-      const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+      const sky = ctx.createLinearGradient(0, 0, 0, d.groundY);
       sky.addColorStop(0, '#3C7EF6');
       sky.addColorStop(1, '#79B1FF');
       ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
+      ctx.fillRect(0, 0, d.w, d.groundY);
 
-      // Parallax clouds
       g.clouds.forEach((c) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(c.x + 12 * c.scale, c.y, 44 * c.scale, 16 * c.scale);
@@ -595,12 +709,11 @@ export default function EndlessMarioGame({
         ctx.fillRect(c.x + 4 * c.scale, c.y + 20 * c.scale, 60 * c.scale, 4 * c.scale);
       });
 
-      // Parallax hills
       g.hills.forEach((h) => {
         ctx.fillStyle = '#2E8B57';
         ctx.beginPath();
-        ctx.moveTo(h.x, GROUND_Y);
-        ctx.quadraticCurveTo(h.x + h.w / 2, GROUND_Y - h.h * 1.45, h.x + h.w, GROUND_Y);
+        ctx.moveTo(h.x, d.groundY);
+        ctx.quadraticCurveTo(h.x + h.w / 2, d.groundY - h.h * 1.45, h.x + h.w, d.groundY);
         ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = '#0F172A';
@@ -608,27 +721,25 @@ export default function EndlessMarioGame({
         ctx.stroke();
       });
 
-      // Ground grass & classic bricks
       ctx.fillStyle = '#43B047';
-      ctx.fillRect(0, GROUND_Y, CANVAS_W, 12);
+      ctx.fillRect(0, d.groundY, d.w, 12);
       ctx.fillStyle = '#166534';
-      ctx.fillRect(0, GROUND_Y + 12, CANVAS_W, 3);
+      ctx.fillRect(0, d.groundY + 12, d.w, 3);
       ctx.fillStyle = '#C84C0C';
-      ctx.fillRect(0, GROUND_Y + 15, CANVAS_W, CANVAS_H - GROUND_Y - 15);
+      ctx.fillRect(0, d.groundY + 15, d.w, d.h - d.groundY - 15);
 
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, GROUND_Y);
-      ctx.lineTo(CANVAS_W, GROUND_Y);
+      ctx.moveTo(0, d.groundY);
+      ctx.lineTo(d.w, d.groundY);
       ctx.stroke();
 
-      for (let bx = -g.groundOffset; bx < CANVAS_W + 32; bx += 32) {
-        ctx.strokeRect(bx, GROUND_Y + 15, 32, 18);
-        ctx.strokeRect(bx - 16, GROUND_Y + 33, 32, 20);
+      for (let bx = -g.groundOffset; bx < d.w + 32; bx += 32) {
+        ctx.strokeRect(bx, d.groundY + 15, 32, 18);
+        ctx.strokeRect(bx - 16, d.groundY + 33, 32, 22);
       }
 
-      // Coins
       const pulse = Math.abs(Math.sin(g.elapsed * 6));
       g.coinItems.forEach((c) => {
         const w = Math.max(5, 16 * (0.45 + 0.55 * pulse));
@@ -640,18 +751,15 @@ export default function EndlessMarioGame({
         ctx.fillRect(c.x - w / 2 + 2, c.y - 6, Math.max(1, w / 3), 10);
       });
 
-      // Obstacles
       g.obstacles.forEach((obs) => {
         if (obs.kind === 'pipe') drawPipeObstacle(ctx, obs);
         else drawGoombaObstacle(ctx, obs, g.elapsed);
       });
 
-      // Player Hero
       const runFrame = stateRef.current === 'PLAYING' ? Math.floor(g.elapsed * 12) % 2 : 0;
-      drawPixelHero(ctx, PLAYER_X, g.y, PLAYER_W, PLAYER_H, runFrame, g.grounded, g.ducking);
+      drawPixelHero(ctx, d.playerX, g.y, PLAYER_W, PLAYER_H, runFrame, g.grounded, g.ducking);
 
-      // Score popups
-      ctx.font = 'bold 12px "Press Start 2P", monospace';
+      ctx.font = 'bold 11px "Press Start 2P", monospace';
       g.popTexts.forEach((pt) => {
         ctx.fillStyle = '#0F172A';
         ctx.fillText(pt.text, pt.x + 1, pt.y + 1);
@@ -666,59 +774,73 @@ export default function EndlessMarioGame({
     return () => cancelAnimationFrame(rafId);
   }, [finalizeGameOver]);
 
+  const wrapperClasses = isFullscreen
+    ? `fixed inset-0 z-50 h-[100dvh] bg-[#0F172A] flex flex-col overflow-hidden ${
+        isShortLandscape ? 'p-2 gap-2' : 'p-3 sm:p-4 gap-3'
+      }`
+    : isShortLandscape
+      ? 'space-y-2.5'
+      : 'space-y-4 sm:space-y-5';
+
+  const hasOverlay = gameState !== 'PLAYING';
+
   return (
-    <div className="space-y-6">
-      {/* Arcade HUD Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
-          <div>
-            <span className="text-[#64748B]">Player </span>
-            <span className="font-semibold text-[#0F172A]">
-              {playerName.trim() || 'Guest'}
-            </span>
+    <div ref={containerRef} className={wrapperClasses}>
+      {/* Compact Responsive HUD Strip */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0 border-b ${
+          isShortLandscape ? 'pb-1.5' : 'pb-2.5 sm:pb-3'
+        } ${
+          isFullscreen ? 'border-white/15 text-white' : 'border-[#E2E8F0] text-[#0F172A]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-x-3.5 sm:gap-x-5 gap-y-1 text-xs">
+          <div className="truncate max-w-[120px]">
+            <span className={isFullscreen ? 'text-[#94A3B8]' : 'text-[#64748B]'}>Player </span>
+            <span className="font-semibold">{playerName.trim() || 'Guest'}</span>
           </div>
           <div>
-            <span className="text-[#64748B]">Score </span>
-            <span className="font-mono tabular-nums font-bold text-[#0F172A]">
+            <span className={isFullscreen ? 'text-[#94A3B8]' : 'text-[#64748B]'}>Score </span>
+            <span className="font-mono tabular-nums font-bold">
               {String(displayScore).padStart(5, '0')}
             </span>
           </div>
           <div>
-            <span className="text-[#64748B]">Coins </span>
-            <span className="font-mono tabular-nums font-bold text-[#B45309]">
+            <span className={isFullscreen ? 'text-[#94A3B8]' : 'text-[#64748B]'}>Coins </span>
+            <span className="font-mono tabular-nums font-bold text-[#D97706]">
               x{displayCoins}
             </span>
           </div>
-          <div>
-            <span className="text-[#64748B]">Best </span>
-            <span className="font-mono tabular-nums font-bold text-[#047857]">
+          <div className="hidden sm:block">
+            <span className={isFullscreen ? 'text-[#94A3B8]' : 'text-[#64748B]'}>Best </span>
+            <span className="font-mono tabular-nums font-bold text-[#10B981]">
               {String(bestScore).padStart(5, '0')}
             </span>
           </div>
-          <div className="hidden sm:block">
-            <span className="text-[#64748B]">Speed </span>
-            <span className="font-mono tabular-nums font-semibold text-[#1D4ED8]">
+          <div className="hidden md:block">
+            <span className={isFullscreen ? 'text-[#94A3B8]' : 'text-[#64748B]'}>Speed </span>
+            <span className="font-mono tabular-nums font-semibold text-[#38BDF8]">
               {displaySpeed.toFixed(1)}x
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {gameState === 'PLAYING' && (
             <button
               type="button"
               onClick={() => setGameState('PAUSED')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] whitespace-nowrap shrink-0"
             >
               <Pause className="w-3.5 h-3.5" />
-              Pause
+              <span className="hidden sm:inline">Pause</span>
             </button>
           )}
           {gameState === 'PAUSED' && (
             <button
               type="button"
               onClick={() => setGameState('PLAYING')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#047857] text-white hover:bg-[#065F46] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-[#047857] text-white hover:bg-[#065F46] whitespace-nowrap shrink-0"
             >
               <Play className="w-3.5 h-3.5" />
               Resume
@@ -728,45 +850,79 @@ export default function EndlessMarioGame({
             <button
               type="button"
               onClick={handlePlayAgain}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] whitespace-nowrap shrink-0"
+              aria-label="Restart game"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Restart
+              <span className="hidden sm:inline">Restart</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC] whitespace-nowrap shrink-0"
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen mode'}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen mode'}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Expand'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Canvas Arena */}
-      <div className="relative rounded-xl border-2 border-[#0F172A] overflow-hidden bg-[#3C7EF6] shadow-[4px_4px_0_#0F172A]">
+      {/* Responsive Game Arena — Supports Both Vertical & Horizontal Mobile */}
+      <div
+        className={`relative w-full rounded-xl border-2 border-[#0F172A] overflow-hidden bg-[#3C7EF6] shadow-[4px_4px_0_#0F172A] flex items-center justify-center ${
+          isFullscreen
+            ? 'flex-1 min-h-0'
+            : hasOverlay
+              ? isShortLandscape
+                ? 'min-h-[245px]'
+                : 'min-h-[340px] sm:min-h-[310px]'
+              : ''
+        }`}
+      >
         <canvas
           ref={canvasRef}
-          width={CANVAS_W}
-          height={CANVAS_H}
-          onClick={triggerJump}
-          onTouchStart={(e) => {
+          width={dims.w}
+          height={dims.h}
+          onPointerDown={(e) => {
             if (stateRef.current === 'PLAYING') {
               e.preventDefault();
               triggerJump();
             }
           }}
-          className="w-full h-auto block cursor-pointer touch-manipulation"
+          className={`block cursor-pointer touch-none select-none ${
+            isFullscreen
+              ? 'w-full h-full object-contain'
+              : isShortLandscape
+                ? 'w-full h-auto max-h-[58dvh] object-contain'
+                : 'w-full h-auto max-h-[62svh] object-contain'
+          }`}
           aria-label="Endless Mario runner game canvas"
         />
 
-        {/* TITLE_MENU Overlay — Enter Name to Play */}
+        {/* TITLE_MENU Overlay — Never Clips on Vertical or Horizontal Mobile */}
         {gameState === 'TITLE_MENU' && (
-          <div className="absolute inset-0 bg-[#0F172A]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-            <div className="w-full max-w-md rounded-xl bg-white border-2 border-[#0F172A] p-5 sm:p-6 shadow-[5px_5px_0_#0F172A] space-y-4 text-center">
-              <div className="space-y-1">
-                <div className="font-pixel text-[11px] text-[#E52521]">
+          <div className="absolute inset-0 bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+            <div
+              className={`w-full max-w-sm sm:max-w-md rounded-xl bg-white border-2 border-[#0F172A] shadow-[4px_4px_0_#0F172A] text-center my-auto ${
+                isShortLandscape ? 'p-3 space-y-2' : 'p-4 sm:p-6 space-y-3 sm:space-y-4'
+              }`}
+            >
+              <div className="space-y-0.5 sm:space-y-1">
+                <div className="font-pixel text-[10px] sm:text-[11px] text-[#E52521]">
                   SUPER MARIO RUNNER
                 </div>
-                <h4 className="font-display text-xl font-bold text-[#0F172A]">
+                <h4 className="font-display text-lg sm:text-xl font-bold text-[#0F172A]">
                   Enter your name to play
                 </h4>
-                <p className="text-xs text-[#475569]">
-                  Jump over pipes, stomp critters (+100), collect coins (+50), and beat the high score.
+                <p className="text-[11px] sm:text-xs text-[#475569]">
+                  Jump pipes, stomp critters (+100), collect coins (+50), and save your best score.
                 </p>
               </div>
 
@@ -775,7 +931,7 @@ export default function EndlessMarioGame({
                   e.preventDefault();
                   handleStartGame();
                 }}
-                className="space-y-3"
+                className="space-y-2.5 sm:space-y-3"
               >
                 <div className="relative">
                   <User className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -803,8 +959,8 @@ export default function EndlessMarioGame({
                 </button>
               </form>
 
-              <div className="text-[11px] text-[#64748B]">
-                Controls: Space / ↑ / Tap to jump · ↓ to fast-drop · P to pause
+              <div className="text-[10px] sm:text-[11px] text-[#64748B]">
+                Works in portrait &amp; landscape · Tap Jump / Space / ↑
               </div>
             </div>
           </div>
@@ -812,7 +968,7 @@ export default function EndlessMarioGame({
 
         {/* PAUSED Overlay */}
         {gameState === 'PAUSED' && (
-          <div className="absolute inset-0 bg-[#0F172A]/55 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-[#0F172A]/60 flex items-center justify-center p-4">
             <div className="rounded-xl bg-white border-2 border-[#0F172A] px-6 py-5 text-center shadow-[4px_4px_0_#0F172A] space-y-3">
               <div className="font-pixel text-xs text-[#1D4ED8]">PAUSED</div>
               <button
@@ -827,12 +983,16 @@ export default function EndlessMarioGame({
           </div>
         )}
 
-        {/* GAME_OVER Overlay — Displays Player Name, Score, Coins & Play Again */}
+        {/* GAME_OVER Overlay */}
         {gameState === 'GAME_OVER' && (
-          <div className="absolute inset-0 bg-[#0F172A]/70 backdrop-blur-[2px] flex items-center justify-center p-4">
-            <div className="w-full max-w-md rounded-xl bg-white border-2 border-[#0F172A] p-5 sm:p-6 shadow-[5px_5px_0_#0F172A] space-y-4 text-center">
+          <div className="absolute inset-0 bg-[#0F172A]/72 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+            <div
+              className={`w-full max-w-sm sm:max-w-md rounded-xl bg-white border-2 border-[#0F172A] shadow-[4px_4px_0_#0F172A] text-center my-auto ${
+                isShortLandscape ? 'p-3 space-y-2' : 'p-4 sm:p-6 space-y-3 sm:space-y-4'
+              }`}
+            >
               <div className="space-y-1">
-                <div className="font-pixel text-xs text-[#E52521]">
+                <div className="font-pixel text-[11px] text-[#E52521]">
                   {isNewBest ? 'NEW HIGH SCORE!' : 'GAME OVER'}
                 </div>
                 <div className="text-sm font-semibold text-[#0F172A]">
@@ -843,32 +1003,32 @@ export default function EndlessMarioGame({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-3 border-y border-[#E2E8F0] py-3">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 border-y border-[#E2E8F0] py-2.5 sm:py-3">
                 <div>
                   <div className="text-[11px] text-[#64748B]">This Run</div>
-                  <div className="font-mono tabular-nums text-lg font-bold text-[#0F172A]">
+                  <div className="font-mono tabular-nums text-base sm:text-lg font-bold text-[#0F172A]">
                     {displayScore}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-[#64748B]">Coins</div>
-                  <div className="font-mono tabular-nums text-lg font-bold text-[#B45309]">
+                  <div className="font-mono tabular-nums text-base sm:text-lg font-bold text-[#B45309]">
                     {displayCoins}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-[#64748B]">Top Best</div>
-                  <div className="font-mono tabular-nums text-lg font-bold text-[#047857]">
+                  <div className="font-mono tabular-nums text-base sm:text-lg font-bold text-[#047857]">
                     {bestScore}
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={handlePlayAgain}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-lg bg-[#E52521] text-white border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] hover:bg-[#C81E1E]"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-lg bg-[#E52521] text-white border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] hover:bg-[#C81E1E]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Play Again
@@ -876,7 +1036,7 @@ export default function EndlessMarioGame({
                 <button
                   type="button"
                   onClick={() => setGameState('TITLE_MENU')}
-                  className="flex-1 px-4 py-2.5 text-xs font-bold rounded-lg border-2 border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"
+                  className="flex-1 px-3 py-2.5 text-xs font-bold rounded-lg border-2 border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"
                 >
                   Change Name
                 </button>
@@ -885,7 +1045,10 @@ export default function EndlessMarioGame({
               {onOpenLeaderboard && (
                 <button
                   type="button"
-                  onClick={onOpenLeaderboard}
+                  onClick={() => {
+                    setIsFullscreen(false);
+                    onOpenLeaderboard();
+                  }}
                   className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline"
                 >
                   Open full Leaderboard
@@ -897,76 +1060,123 @@ export default function EndlessMarioGame({
         )}
       </div>
 
-      {/* Local Leaderboard (saved in browser localStorage, 1 best score per player) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        <div className="md:col-span-7 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-              <Trophy className="w-4 h-4 text-[#D97706]" />
-              Best Scores (1 per player)
-            </h4>
-            <div className="flex items-center gap-3">
-              {onOpenLeaderboard && (
-                <button
-                  type="button"
-                  onClick={onOpenLeaderboard}
-                  className="text-xs font-semibold text-[#1D4ED8] hover:underline"
-                >
-                  View full page
-                </button>
-              )}
-              {leaderboard.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearLeaderboard();
-                    setLeaderboard([]);
-                    onLeaderboardChange?.([]);
-                  }}
-                  className="text-xs text-[#64748B] hover:text-[#DC2626]"
-                >
-                  Clear scores
-                </button>
-              )}
-            </div>
-          </div>
-          {leaderboard.length === 0 ? (
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-5 text-xs text-[#64748B]">
-              Finish a run to record your name and score here.
-            </div>
-          ) : (
-            <div className="rounded-lg border border-[#E2E8F0] overflow-hidden divide-y divide-[#E2E8F0]">
-              {leaderboard.map((entry, idx) => (
-                <div
-                  key={`${entry.name}-${entry.score}-${idx}`}
-                  className="px-4 py-2.5 bg-white flex items-center justify-between gap-4 text-xs"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="font-mono tabular-nums text-[#64748B] w-4">
-                      {idx + 1}.
-                    </span>
-                    <span className="font-semibold text-[#0F172A] truncate">
-                      {entry.name}
-                    </span>
-                    <span className="text-[#94A3B8] hidden sm:inline">{entry.date}</span>
-                  </div>
-                  <div className="flex items-center gap-4 shrink-0 font-mono tabular-nums">
-                    <span className="text-[#B45309]">{entry.coins}c</span>
-                    <span className="font-bold text-[#0F172A]">{entry.score}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+      {/* Ergonomic Mobile Touch Controls (shown cleanly on smaller/touch screens when playing) */}
+      {gameState === 'PLAYING' && (
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 shrink-0 lg:hidden">
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              startDuck();
+            }}
+            onPointerUp={endDuck}
+            onPointerLeave={endDuck}
+            onPointerCancel={endDuck}
+            className={`${
+              isShortLandscape ? 'h-10' : 'h-12 sm:h-14'
+            } rounded-xl border-2 border-[#0F172A] bg-[#FBD000] active:bg-[#F59E0B] text-[#0F172A] font-bold text-sm inline-flex items-center justify-center gap-2 shadow-[0_3px_0_#0F172A] select-none touch-none`}
+          >
+            <ArrowDown className="w-4 h-4" />
+            Drop
+          </button>
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              triggerJump();
+            }}
+            className={`${
+              isShortLandscape ? 'h-10' : 'h-12 sm:h-14'
+            } rounded-xl border-2 border-[#0F172A] bg-[#E52521] active:bg-[#C81E1E] text-white font-bold text-sm inline-flex items-center justify-center gap-2 shadow-[0_3px_0_#0F172A] select-none touch-none`}
+          >
+            <ArrowUp className="w-4 h-4" />
+            Jump
+          </button>
         </div>
+      )}
 
-        <div className="md:col-span-5 rounded-lg border border-[#E2E8F0] bg-[#FFFBEB] p-4 space-y-2 text-xs text-[#475569]">
-          <div className="font-bold text-[#0F172A]">How to Play</div>
-          <p>Tap the canvas or press <span className="font-mono font-semibold text-[#0F172A]">Space / ↑</span> to jump over Warp Pipes.</p>
-          <p>Land on top of critters to stomp them for <span className="font-semibold text-[#047857]">+100 pts</span> and a bounce.</p>
-          <p>Collect golden coins for <span className="font-semibold text-[#B45309]">+50 pts</span> as speed gradually climbs like the Chrome Dino runner.</p>
+      {/* Local Leaderboard & Controls (hidden in fullscreen play mode for maximum canvas room) */}
+      {!isFullscreen && (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start pt-1">
+          <div className="md:col-span-7 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+                <Trophy className="w-4 h-4 text-[#D97706]" />
+                Best Scores (1 per player)
+              </h4>
+              <div className="flex items-center gap-3">
+                {onOpenLeaderboard && (
+                  <button
+                    type="button"
+                    onClick={onOpenLeaderboard}
+                    className="text-xs font-semibold text-[#1D4ED8] hover:underline"
+                  >
+                    View full page
+                  </button>
+                )}
+                {leaderboard.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearLeaderboard();
+                      setLeaderboard([]);
+                      onLeaderboardChange?.([]);
+                    }}
+                    className="text-xs text-[#64748B] hover:text-[#DC2626]"
+                  >
+                    Clear scores
+                  </button>
+                )}
+              </div>
+            </div>
+            {leaderboard.length === 0 ? (
+              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-5 text-xs text-[#64748B]">
+                Finish a run to record your name and score here.
+              </div>
+            ) : (
+              <div className="rounded-lg border border-[#E2E8F0] overflow-hidden divide-y divide-[#E2E8F0]">
+                {leaderboard.map((entry, idx) => (
+                  <div
+                    key={`${entry.name}-${entry.score}-${idx}`}
+                    className="px-4 py-2.5 bg-white flex items-center justify-between gap-4 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-mono tabular-nums text-[#64748B] w-4">
+                        {idx + 1}.
+                      </span>
+                      <span className="font-semibold text-[#0F172A] truncate">
+                        {entry.name}
+                      </span>
+                      <span className="text-[#94A3B8] hidden sm:inline">{entry.date}</span>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0 font-mono tabular-nums">
+                      <span className="text-[#B45309]">{entry.coins}c</span>
+                      <span className="font-bold text-[#0F172A]">{entry.score}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="md:col-span-5 rounded-lg border border-[#E2E8F0] bg-[#FFFBEB] p-4 space-y-2 text-xs text-[#475569]">
+            <div className="font-bold text-[#0F172A]">How to Play</div>
+            <p>
+              Tap <span className="font-semibold text-[#0F172A]">Jump</span>, tap the sky, or press{' '}
+              <span className="font-mono font-semibold text-[#0F172A]">Space / ↑</span> to leap over Warp Pipes.
+            </p>
+            <p>
+              Hold <span className="font-semibold text-[#0F172A]">Drop</span> (or{' '}
+              <span className="font-mono font-semibold text-[#0F172A]">↓</span>) in mid-air to drop fast onto critters for{' '}
+              <span className="font-semibold text-[#047857]">+100 pts</span>.
+            </p>
+            <p>
+              Works in both <span className="font-semibold text-[#0F172A]">vertical &amp; horizontal</span> screen orientations—tap{' '}
+              <span className="font-semibold text-[#0F172A]">Expand</span> for fullscreen play.
+            </p>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

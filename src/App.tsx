@@ -8,6 +8,7 @@ import {
   Gamepad2,
   GitMerge,
   Globe,
+  Mail,
   RefreshCw,
   Trophy,
   Volume2,
@@ -50,6 +51,10 @@ import {
 import { playCoinSound, playPipeSound } from './lib/retroAudio';
 
 type AppPage = 'portfolio' | 'play' | 'leaderboard';
+
+const OPEN_GMAIL_URL = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+  PROFILE.email
+)}&su=${encodeURIComponent('Connecting from your portfolio')}`;
 
 const EXTRA_CARD_THEMES = [
   { pipeColor: 'green' as const, headerBg: 'bg-[#047857] text-white', headerSub: 'text-[#D1FAE5]', accentText: 'text-[#047857]' },
@@ -377,7 +382,7 @@ export default function App() {
 
       {/* DEDICATED PAGE: PLAY MARIO */}
       {page === 'play' && (
-        <main className="world-overworld-sky min-h-[calc(100vh-4rem)] py-10 sm:py-14 relative overflow-hidden">
+        <main className="world-overworld-sky min-h-[calc(100dvh-4rem)] py-4 sm:py-10 relative overflow-hidden">
           <div className="pointer-events-none absolute top-10 left-[4%] opacity-90 cloud-drift-slow hidden md:block">
             <CloudSprite className="w-24 h-12" />
           </div>
@@ -385,21 +390,21 @@ export default function App() {
             <CloudSprite className="w-28 h-14" />
           </div>
 
-          <div className="relative max-w-5xl mx-auto px-4 sm:px-6 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-2">
+          <div className="relative max-w-5xl mx-auto px-3 sm:px-6 space-y-3 sm:space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="space-y-1 sm:space-y-2 min-w-0">
                 <button
                   type="button"
                   onClick={() => navigateToPage('portfolio')}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FEF3C7] hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FEF3C7] hover:text-white transition-colors whitespace-nowrap"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Back to Portfolio
                 </button>
-                <div className="font-pixel text-[10px] text-[#FBD000] drop-shadow-[0_2px_0_#0F172A]">
+                <div className="font-pixel text-[9px] sm:text-[10px] text-[#FBD000] drop-shadow-[0_2px_0_#0F172A] hidden sm:block">
                   ARCADE MODE · ENDLESS RUNNER
                 </div>
-                <h1 className="font-display text-3xl sm:text-4xl font-bold text-white drop-shadow-[0_3px_0_#0F172A]">
+                <h1 className="font-display text-2xl sm:text-4xl font-bold text-white drop-shadow-[0_3px_0_#0F172A] leading-tight">
                   Play Super Mario Runner
                 </h1>
               </div>
@@ -407,14 +412,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateToPage('leaderboard')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-lg bg-[#FBD000] text-[#0F172A] border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] hover:bg-[#F59E0B] transition-colors whitespace-nowrap shrink-0 w-fit"
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 text-xs font-bold rounded-lg bg-[#FBD000] text-[#0F172A] border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] hover:bg-[#F59E0B] transition-colors whitespace-nowrap shrink-0"
               >
-                <Trophy className="w-4 h-4" />
+                <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 View Leaderboard
               </button>
             </div>
 
-            <div className="rounded-2xl bg-white p-5 sm:p-8 arcade-card">
+            <div className="rounded-2xl bg-white p-3 sm:p-6 arcade-card">
               <EndlessMarioGame
                 soundEnabled={soundEnabled}
                 onActivePlayChange={setGamePlaying}
@@ -938,12 +943,22 @@ export default function App() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
+                  <a
+                    href={OPEN_GMAIL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold rounded-lg bg-[#FBD000] text-[#0F172A] border-2 border-[#020617] shadow-[0_3px_0_#020617] hover:bg-[#F59E0B] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    Open Gmail
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </a>
                   <button
                     onClick={() => copyContact(PROFILE.email, 'email')}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-lg bg-[#FBD000] text-[#0F172A] border-2 border-[#020617] shadow-[0_3px_0_#020617] hover:bg-[#F59E0B] transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-lg border-2 border-white/25 bg-white/10 text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0"
                   >
                     {copiedField === 'email' ? (
-                      <Check className="w-3.5 h-3.5 text-[#065F46]" />
+                      <Check className="w-3.5 h-3.5 text-[#6EE7B7]" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
