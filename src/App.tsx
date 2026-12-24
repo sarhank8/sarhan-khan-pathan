@@ -19,7 +19,6 @@ import {
   EDUCATION,
   LANGUAGE_BLOCKS,
   OPEN_SOURCE_CONTRIBUTIONS,
-  ORIGINAL_PORTRAIT_URL,
   PIXEL_PORTRAIT_URL,
   PROFILE,
   ProjectFilter,
@@ -77,7 +76,6 @@ export default function App() {
   const [copiedField, setCopiedField] = useState<'email' | 'phone' | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [gamePlaying, setGamePlaying] = useState(false);
-  const [portraitMode, setPortraitMode] = useState<'pixel' | 'photo'>('pixel');
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => loadLeaderboard());
   const [hitBlocks, setHitBlocks] = useState<Set<string>>(() => new Set());
   const [collectedCoins, setCollectedCoins] = useState<Set<string>>(() => new Set());
@@ -560,48 +558,16 @@ export default function App() {
                   <div className="lg:col-span-4 flex flex-col">
                     <div className="relative flex-1 min-h-[320px] lg:h-full rounded-2xl bg-[#5C94FC] overflow-hidden arcade-card">
                       <img
-                        src={portraitMode === 'pixel' ? PIXEL_PORTRAIT_URL : ORIGINAL_PORTRAIT_URL}
-                        alt={
-                          portraitMode === 'pixel'
-                            ? `${PROFILE.name} pixelated Mario-style portrait`
-                            : PROFILE.name
-                        }
+                        src={PIXEL_PORTRAIT_URL}
+                        alt={`${PROFILE.name} pixelated Mario-style portrait`}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover object-top block"
-                        style={
-                          portraitMode === 'pixel'
-                            ? { imageRendering: 'pixelated' }
-                            : undefined
-                        }
+                        style={{ imageRendering: 'pixelated' }}
                       />
                       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 flex items-end justify-between gap-2">
                         <span className="font-pixel text-[10px] text-[#FBD000]">
                           PLAYER 1
                         </span>
-                        <div className="flex items-center gap-1 p-0.5 rounded-md bg-black/50 border border-white/25">
-                          <button
-                            type="button"
-                            onClick={() => setPortraitMode('pixel')}
-                            className={`px-2 py-1 text-[10px] font-bold rounded transition-colors whitespace-nowrap ${
-                              portraitMode === 'pixel'
-                                ? 'bg-[#FBD000] text-[#0F172A]'
-                                : 'text-white/85 hover:text-white'
-                            }`}
-                          >
-                            Pixel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPortraitMode('photo')}
-                            className={`px-2 py-1 text-[10px] font-bold rounded transition-colors whitespace-nowrap ${
-                              portraitMode === 'photo'
-                                ? 'bg-white text-[#0F172A]'
-                                : 'text-white/85 hover:text-white'
-                            }`}
-                          >
-                            Photo
-                          </button>
-                        </div>
                       </div>
                     </div>
                   </div>

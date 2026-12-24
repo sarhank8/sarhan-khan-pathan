@@ -34,7 +34,6 @@ export interface SkillGroup {
 
 export const RESUME_URL = '/assets/aistudio/CV_sarhankhanpathan_LJIET__2__ed9dc4e6.pdf';
 export const PIXEL_PORTRAIT_URL = '/src/assets/images/sarhan_mario_pixel_portrait_1798118806874.jpg';
-export const ORIGINAL_PORTRAIT_URL = '/assets/sarhan_face.jpg';
 
 export const PROFILE = {
   name: 'Sarhankhan Pathan',
