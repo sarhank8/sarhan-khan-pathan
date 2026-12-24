@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -278,7 +279,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#5C94FC] text-[#0F172A]">
+    <>
+      <Analytics />
+      <div className="min-h-screen bg-[#5C94FC] text-[#0F172A]">
       {/* Arcade Top Navigation Bar */}
       <header className="sticky top-0 z-40 bg-[#0F172A] text-white border-b-2 border-[#020617]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -995,6 +998,7 @@ export default function App() {
       )}
 
       <ResumeModal open={resumeOpen} onClose={() => setResumeOpen(false)} />
-    </div>
+      </div>
+    </>
   );
 }
